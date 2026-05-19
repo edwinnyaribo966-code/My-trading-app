@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>mycustomtool.html</title>
+    <style>
+        body { background-color: #11141a; color: white; font-family: sans-serif; text-align: center; padding: 15px; margin: 0; }
+        h2 { color: #4e80f7; margin: 10px 0 5px; font-size: 20px; }
+        
+        /* Dropdown styling for your Redmi screen */
+        .selector-container { margin-bottom: 15px; }
+        select { background-color: #1b212c; color: white; border: 1px solid #333945; padding: 10px; border-radius: 6px; font-size: 14px; width: 85%; max-width: 300px; outline: none; }
+        
+        #status { font-size: 12px; color: #888; margin-bottom: 15px; }
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; max-width: 100%; margin: 0 auto 20px; padding: 0 5px; }
+        .circle { border: 2px solid #333945; border-radius: 50%; width: 62px; height: 62px; display: flex; flex-direction: column; justify-content: center; align-items: center; margin: 0 auto; background: #161a22; box-sizing: border-box; }
+        .digit { font-size: 16px; font-weight: bold; }
+        .pct { font-size: 10px; color: #aaa; margin-top: 2px; }
+        #tick-display { font-size: 22px; font-weight: bold; color: #00ff88; background: #1b212c; padding: 12px; display: inline-block; border-radius: 8px; margin-bottom: 5px; min-width: 140px; }
+        .highlight { border-color: #00ff88 !important; box-shadow: 0 0 10px rgba(0,255,136,0.4); background: #1b2721; }
+    </style>
+</head>
+<body>
+
+    <h2>Digit Statistics Tracker</h2>
+    
+    <!-- Index Selector Dropdown -->
+    <div class="selector-container">
+        <select id="index-select" onchange="switchIndex()">
+            <option value="1HZ75V">Volatility 75 (1s) Index</option>
+            <option value="R_75">Volatility 75 Index</option>
+            <option value="1HZ10V">Volatility 10 (1s) Index</option>
+            <option value="R_10">Volatility 10 Index</option>
+            <option value="1HZ50V">Volatility 50 (1s) Index</option>
+            <option value="R_50">Volatility 50 Index</option>
+            <option value="1HZ100V">Volatility 100 (1s) Index</option>
+            <option value="R_100">Volatility 100 Index</option>
+        </select>
+    </div>
+
+    <div id="status">Connecting to live feed...</div>
+
+    <div id="tick-display">0.00</div>
+    <div style="font-size:11px; color:#888; margin-bottom:15px;">Ticks Sampled (Max 100): <span id="sample-count">0</span></div>
+
+    <div class="grid">
+        <div class="circle" id="c0"><div class="digit">0</div><div class="pct" id="p0">0.0%</div></div>
+        <div class="circle" id="c1"><div class="digit">1</div><div class="pct" id="p1">0.0%</div></div>
+        <div class="circle" id="c2"><div class="digit">2</div><div class="pct" id="p2">0.0%</div></div>
+        <div class="circle" id="c3"><div class="digit">3</div><div class="pct" id="p3">0.0%</div></div>
+        <div class="circle" id="c4"><div class="digit">4</div><div class="pct" id="p4">0.0%</div></div>
+        <div class="circle" id="c5"><div class="digit">5</div><div class="pct" id="p5">0.0%</div></div>
+        <div class="circle" id="c6"><div class="digit">6</div><div class="pct" id="p6">0.0%</div></div>
+        <div class="circle" id="c7"><div class="digit">7</div><div class="pct" id="p7">0.0%</div></div>
+        <div class="circle" id="c8"><div class="digit">8</div><div class="pct" id="p8">0.0%</div></div>
+        <div class="circle" id="c9"><div class="digit">9</div><div class="pct" id="p9">0.0%</div></div>
+    </div>
+
+    <script>
+        const app_id = 1089; 
+        let ws;
+        let tickHistory = [];
+        const maxSamples = 100;
+
+        function connectWebSocket() {
+            // Close existing connection if any
+            if (ws) { ws.close(); }
+            
+            document.getElementById('status').innerText = "Connecting...";
+            ws = new WebSocket(`wss://://derivws.com{app_id}`);
+
+            ws.onopen = function() {
+                const selectedIndex = document.getElementById('index-select').value;
+                document.getElementById('status').innerText = "Connected. Streaming ticks...";
+                // Subscribe to selected index
+                ws.send(JSON.stringify({ ticks: selectedIndex }));
+            };
+
+            ws.onmessage = function(msg) {
+                const data = JSON.parse(msg.data);
+                if (data.tick) {
+                    document.getElementById('status').innerText = "Live Stream Active";
+                    const price = data.tick.quote;
+                    const priceStr = price.toFixed(data.tick.pip_size);
+                    const lastDigit = parseInt(priceStr.slice(-1));
+                    
+                    document.getElementById('tick-display').innerText = priceStr;
+
+                    tickHistory.push(lastDigit);
+                    if (tickHistory.length > maxSamples) { tickHistory.shift(); }
+
+                    updateStatistics(lastDigit);
+                }
+            };
+
+            ws.onclose = function() {
+                document.getElementById('status').innerText = "Connection changed or lost.";
+            };
+        }
+
+        function updateStatistics(currentLastDigit) {
+            const total = tickHistory.length;
+            document.getElementById('sample-count').innerText = total;
+            let counts = Array(10).fill(0);
+            tickHistory.forEach(digit => counts[digit]++);
+
+            for (let i = 0; i < 10; i++) {
+                const percentage = total > 0 ? ((counts[i] / total) * 100).toFixed(1) : "0.0";
+                document.getElementById(`p${i}`).innerText = `${percentage}%`;
+                
+                const circleEl = document.getElementById(`c` + i);
+                if (i === currentLastDigit) {
+                    circleEl.classList.add('highlight');
+                } else {
+                    circleEl.classList.remove('highlight');
+                }
+            }
+        }
+
+        function switchIndex() {
+            // Clear history when switching to a new asset
+            tickHistory = [];
+            document.getElementById('tick-display').innerText = "0.00";
+            document.getElementById('sample-count').innerText = "0";
+            for (let i = 0; i < 10; i++) {
+                document.getElementById(`p${i}`).innerText = "0.0%";
+                document.getElementById(`c${i}`).classList.remove('highlight');
+            }
+            // Reconnect with new index
+            connectWebSocket();
+        }
+
+        // Start initial connection on load
+        connectWebSocket();
+    </script>
+</body>
+</html>
